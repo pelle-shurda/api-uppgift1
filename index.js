@@ -1,6 +1,7 @@
 const express = require ('express')
 const mysql = require ('mysql2')
 const app = express()
+const bcrypt = require('bcrypt')
 
 // json från request body
 app.use(express.json())
@@ -32,6 +33,7 @@ app.get('/', (req, res) => {
             <li><b>GET /users</b> - returnerar alla användare.</li>
             <li><b>GET /users/:id</b> - returnerar en user med angivet id eller status 204 om användaren saknas.</li>
             <li><b>POST /users</b> - skapar en ny användare. Accepterar JSON på formatet {"username": "unikt namn", "first_name": "", "last_name": ""}. username är obligatoriskt och ska vara unikt.</li>
+        </ul>
     `)
 })
 
@@ -62,22 +64,25 @@ app.get('/users/:id', (req, res) => {
 })
 
 // att skapa en ny användare
-app.post('/users', (req, res) => {
-    const { username, first_name, last_name } = req.body
+app.post('/users', async (req, res) => {
+    const { username, first_name, last_name, password } = req.body
 
     // det måste finnas ett username
     if (!username) {
         return res.status(400).json({ error: 'username är obligatoriskt' })
     }
 
+    // "hashar"/krypterar lösenordet innan det sparas
+    const hashedPassword = await bcrypt.hash(password, 10)
+
     db.query(
-        'INSERT INTO users (username, first_name, last_name) VALUES (?, ?, ?)',
-        [username, first_name, last_name],
+        'INSERT INTO users (username, first_name, last_name, password) VALUES (?, ?, ?, ?)',
+        [username, first_name, last_name, hashedPassword],
         (err, results) => {
             if (err) {
                 return res.status(500).json({ error: 'Databasfel' })
             }
-            // returnera det som skapats med 201
+            // returnera den nya användaren med 201
             res.status(201).json({
                 id: results.insertId,
                 username,
@@ -86,6 +91,65 @@ app.post('/users', (req, res) => {
             })
         }
     )
+})
+
+// för att kunna uppdatera en användare
+app.put('/users/:id', (req, res) => {
+    const id = req.params.id
+    const { username, first_name, last_name } = req.body
+
+    db.query(
+        'UPDATE users SET username = ?, first_name = ?, last_name = ? WHERE id = ?',
+        [username, first_name, last_name, id],
+        (err, results) => {
+            if (err) {
+                return res.status(500).json({ error: 'Databasfel' })
+            }
+            // Om ingen användare hittades med det id
+            if (results.affectedRows === 0) {
+                return res.status(404).json({ error: 'Användaren hittades inte' })
+            }
+            res.json({ id: Number(id), username, first_name, last_name })
+        }
+    )
+})
+
+// logga in
+app.post('/login', (req, res) => {
+    const { username, password } = req.body
+
+    // kollar så att username och password finns
+    if (!username || !password) {
+        return res.status(400).json({ error: 'username och password behövs' })
+    }
+
+    db.query('SELECT * FROM users WHERE username = ?', [username], async (err, results) => {
+        if (err) {
+            return res.status(500).json({ error: 'Databasfel' })
+        }
+
+        // om användaren inte finns
+        if (results.length === 0) {
+            return res.status(401).json({ error: 'Fel username eller password' })
+        }
+
+        const user = results[0]
+
+        // jämför lösenordet med hashen i databasen
+        const correct = await bcrypt.compare(password, user.password)
+
+        if (!correct) {
+            return res.status(401).json({ error: 'Fel username eller password' })
+        }
+
+        // returnera användaren utan lösenord
+        res.json({
+            id: user.id,
+            username: user.username,
+            first_name: user.first_name,
+            last_name: user.last_name
+        })
+    })
 })
 
 // startar servern
