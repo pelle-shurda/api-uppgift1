@@ -2,6 +2,8 @@ const express = require ('express')
 const mysql = require ('mysql2')
 const app = express()
 const bcrypt = require('bcrypt')
+const jwt = require('jsonwebtoken')
+const jwtSecret = 'hemligt'
 
 // json från request body
 app.use(express.json())
@@ -142,13 +144,10 @@ app.post('/login', (req, res) => {
             return res.status(401).json({ error: 'Fel username eller password' })
         }
 
-        // returnera användaren utan lösenord
-        res.json({
-            id: user.id,
-            username: user.username,
-            first_name: user.first_name,
-            last_name: user.last_name
-        })
+            // skapar jwt som håller i en timme
+            const token = jwt.sign({ id: user.id, username: user.username }, jwtSecret, { expiresIn: '1h' })
+
+            res.json({ token })
     })
 })
 
