@@ -5,6 +5,24 @@ const bcrypt = require('bcrypt')
 const jwt = require('jsonwebtoken')
 const jwtSecret = 'hemligt'
 
+// kollar så att token är giltigt innan man får tillgången till skyddade routes
+const checkAuth = (req, res, next) => {
+    const authHeader = req.headers['authorization']
+    const token = authHeader && authHeader.split(' ')[1]
+
+    if (!token) {
+        return res.status(401).json({ error: 'Du behöver vara inloggad' })
+    }
+
+    jwt.verify(token, jwtSecret, (err, user) => {
+        if (err) {
+            return res.status(401).json({ error: 'Ogiltigt token' })
+        }
+        req.user = user
+        next()
+    })
+}
+
 // json från request body
 app.use(express.json())
 
@@ -40,8 +58,8 @@ app.get('/', (req, res) => {
 })
 
 // hämtar alla användare
-app.get('/users', (req, res) => {
-    db.query('SELECT * FROM users', (err, results) => {
+app.get('/users', checkAuth, (req, res) => {
+    db.query('SELECT id, username, first_name, last_name FROM users', (err, results) => {
         if (err) {
             return res.status(500).json({ error: 'Databasfel' })
         }
@@ -50,9 +68,9 @@ app.get('/users', (req, res) => {
 })
 
 // hämtar en användare med id
-app.get('/users/:id', (req, res) => {
+app.get('/users/:id', checkAuth, (req, res) => {
     const id = req.params.id
-    db.query('SELECT * FROM users WHERE id = ?', [id], (err, results) => {
+    db.query('SELECT id, username, first_name, last_name FROM users WHERE id = ?', [id], (err, results) => {
         if (err) {
             return res.status(500).json({ error: 'Databasfel' })
         }
@@ -96,7 +114,7 @@ app.post('/users', async (req, res) => {
 })
 
 // för att kunna uppdatera en användare
-app.put('/users/:id', (req, res) => {
+app.put('/users/:id', checkAuth, (req, res) => {
     const id = req.params.id
     const { username, first_name, last_name } = req.body
 
