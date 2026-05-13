@@ -50,10 +50,14 @@ app.get('/', (req, res) => {
         <h1>Mitt API</h1>
         <h2>Routes</h2>
         <ul>
-            <li><b>GET /users</b> - returnerar alla användare.</li>
-            <li><b>GET /users/:id</b> - returnerar en user med angivet id eller status 204 om användaren saknas.</li>
+            <li>[*] <b>GET /users</b> - returnerar alla användare.</li>
+            <li>[*] <b>GET /users/:id</b> - returnerar en user med specifikt id eller status 204 om användaren skulle saknas.</li>
             <li><b>POST /users</b> - skapar en ny användare. Accepterar JSON på formatet {"username": "unikt namn", "first_name": "", "last_name": ""}. username är obligatoriskt och ska vara unikt.</li>
+            <li>[*] <b>PUT /users/:id</b> - uppdaterar en användare med specifikt id.</li>
+            <li><b>POST /login</b> - loggar in en användare. Returnerar en JWT-token. Accepterar JSON på formatet {"username": "", "password": ""}.</li>
         </ul>
+        <p>[*] = krävs ett giltigt bearer token i authorization headern.</p>
+        <p>All information som skickas till och returneras från APIet är i JSON-format.</p>
     `)
 })
 
@@ -87,9 +91,9 @@ app.get('/users/:id', checkAuth, (req, res) => {
 app.post('/users', async (req, res) => {
     const { username, first_name, last_name, password } = req.body
 
-    // det måste finnas ett username
-    if (!username) {
-        return res.status(400).json({ error: 'username är obligatoriskt' })
+    // det måste finnas ett username och password
+    if (!username || !password){
+        return res.status(400).json({ error: 'username och password är obligatoriskt' })
     }
 
     // "hashar"/krypterar lösenordet innan det sparas
